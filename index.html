@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#000000">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Budget">
+  <title>Budget</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon-192.png">
+  <link rel="apple-touch-icon" href="icon-180.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="barre">
+    <h1 id="titre">Budget</h1>
+    <button id="oeilSoldes" class="oeil-soldes" type="button" hidden aria-pressed="false" title="Afficher les soldes"></button>
+    <button id="etatSync" class="etat-sync" type="button" title="Synchroniser">●</button>
+  </header>
+
+  <button type="button" id="rappelCaf" class="rappel-caf" hidden></button>
+
+  <main>
+    <!-- ACCUEIL -->
+    <section id="vue-accueil" class="vue">
+      <div id="total" class="carte total"></div>
+      <div id="comptes"></div>
+      <div id="suiviPro" hidden></div>
+      <details id="autresComptes" class="autres"><summary>Autres comptes</summary><div></div></details>
+    </section>
+
+    <!-- JOURNAL -->
+    <section id="vue-journal" class="vue" hidden>
+      <div id="enteteJournal" class="entete-journal">
+        <div id="tuilesPointage" class="tuiles"></div>
+        <div class="barre-journal">
+          <div class="nav-mois">
+            <button type="button" id="moisPrec" aria-label="Mois précédent">‹</button>
+            <strong id="moisLibelle"></strong>
+            <button type="button" id="moisSuiv" aria-label="Mois suivant">›</button>
+          </div>
+          <button type="button" id="filtrePointage" class="filtre-pointage" aria-label="Filtre de pointage"></button>
+          <input id="recherche" type="search" placeholder="Rechercher…" autocomplete="off">
+          <select id="filtreCompte"></select>
+        </div>
+        <div id="resumeMois" class="resume"></div>
+        <details id="parCategorie" class="carte"><summary>Dépenses par catégorie</summary><div></div></details>
+      </div>
+      <div id="listeOps"></div>
+    </section>
+
+    <!-- SAISIE -->
+    <section id="vue-saisie" class="vue" hidden>
+      <form id="formulaire" autocomplete="off" novalidate>
+        <div id="zoneRaccourcis">
+          <div class="ligne-raccourcis">
+            <label class="interrupteur"><input type="checkbox" id="modeVacances"> Vacances</label>
+            <button type="button" id="btnFavoris" class="bouton-favoris">★ Favoris</button>
+            <input id="lieuVacances" class="lieu" placeholder="Lieu" hidden>
+          </div>
+          <div id="favoris" class="puces"></div>
+        </div>
+
+        <div class="segment" id="segType">
+          <button type="button" data-type="DEPENSE">Dépense</button>
+          <button type="button" data-type="RECETTE">Recette</button>
+          <button type="button" data-type="VIREMENT">Mouvement</button>
+          <button type="button" data-type="RETRAIT">Retrait</button>
+          <button type="button" data-type="BOURSE">Bourse</button>
+        </div>
+
+        <div class="ligne-montant-date">
+          <div class="champ bloc-date">Date
+            <div class="barre-date">
+              <input id="date" type="date">
+              <span class="date-pc">
+                <input id="dateTexte" autocomplete="off" placeholder="jj/mm/aa">
+                <button type="button" id="btnCalendrier" class="calendrier" aria-label="Calendrier">📅</button>
+              </span>
+              <button type="button" id="jourMoins" class="mini" aria-label="Jour précédent">▼</button>
+              <button type="button" id="jourPlus" class="mini" aria-label="Jour suivant">▲</button>
+              <button type="button" id="btnAujourdhui" class="aujourdhui">Aujourd'hui</button>
+            </div>
+          </div>
+          <label class="pilule" id="champVentiler"><input type="checkbox" id="ventiler"> Ventiler</label>
+          <label class="champ bloc-montant" id="champMontant">Montant
+            <span class="avec-bouton">
+              <input id="montant" inputmode="decimal" placeholder="0,00">
+              <span class="plus-moins">
+                <button type="button" id="plus" aria-label="Ajouter +">+</button>
+                <button type="button" id="moins" aria-label="Ajouter −">−</button>
+              </span>
+            </span>
+          </label>
+        </div>
+
+        <!-- BOURSE : achat ou vente de titres sur le CTO -->
+        <div id="blocBourse">
+          <div class="segment seg-bourse" id="segBourse">
+            <button type="button" data-sens="ACHAT">Achat</button>
+            <button type="button" data-sens="VENTE">Vente</button>
+          </div>
+          <label class="champ">Titre
+            <select id="bTitre"></select>
+          </label>
+          <label class="champ" id="bChampAutre" hidden>Nom du titre
+            <input id="bAutre" autocapitalize="words" class="majuscules" placeholder="Ex : Air Liquide">
+          </label>
+          <div class="grille2">
+            <label class="champ">Quantité
+              <input id="bQte" inputmode="decimal" placeholder="0">
+            </label>
+            <label class="champ"><span id="bLibMontant">Montant total débité</span>
+              <input id="bMontant" inputmode="decimal" placeholder="0,00">
+            </label>
+          </div>
+          <label class="champ" id="bChampRevient" hidden>Prix d'achat des titres vendus
+            <input id="bRevient" inputmode="decimal" placeholder="0,00">
+          </label>
+          <p class="bourse-info" id="bInfo"></p>
+        </div>
+
+        <label class="champ" id="champDesignation">Désignation
+          <input id="designation" autocapitalize="words" class="majuscules" list="listeDesignations" placeholder="Ex : Courses Aldi">
+          <datalist id="listeDesignations"></datalist>
+        </label>
+
+        <div class="grille2">
+          <label class="champ" id="champCompte">Compte <button type="button" class="etoile" data-defaut="compte" title="Compte par défaut">☆</button>
+            <select id="compte"></select>
+          </label>
+          <label class="champ" id="champVers" hidden>Vers
+            <select id="vers"></select>
+          </label>
+          <label class="champ" id="champPaiement">Paiement <button type="button" class="etoile" data-defaut="paiement" title="Paiement par défaut">☆</button>
+            <select id="paiement"></select>
+          </label>
+        </div>
+
+        <div id="blocClassement">
+          <div id="ligneEnseigne">
+            <label class="champ">Enseigne <button type="button" class="ajout" data-ajout="enseigne">+</button>
+              <select id="enseigne"></select>
+            </label>
+            <label class="champ" id="champIntitule" hidden>Intitulé du ticket
+              <input id="intitule" autocapitalize="words" class="majuscules" placeholder="Ex : Courses de la semaine">
+            </label>
+          </div>
+          <div class="grille2" id="blocCategorie">
+            <label class="champ">Catégorie <button type="button" class="ajout" data-ajout="categorie">+</button>
+              <select id="categorie"></select>
+            </label>
+            <label class="champ">Sous-catégorie <button type="button" class="ajout" data-ajout="sous_categorie">+</button>
+              <select id="sous_categorie"></select>
+            </label>
+          </div>
+        </div>
+
+        <div id="blocVentilation" hidden>
+          <div id="lignesVentilation"></div>
+          <div class="pied-ventilation">
+            <button type="button" id="ajoutLigne" class="secondaire">+ Ligne</button>
+            <strong id="totalVentilation"></strong>
+          </div>
+        </div>
+
+        <div>
+          <label class="champ" id="champFrequence">Fréquence
+            <select id="frequence">
+              <option value="UNE_FOIS">Une fois</option>
+              <option value="MENSUEL">Mensuel</option>
+              <option value="BIMESTRIEL">Bimestriel</option>
+              <option value="TRIMESTRIEL">Trimestriel</option>
+              <option value="QUADRIMESTRIEL">Quadrimestriel</option>
+              <option value="SEMESTRIEL">Semestriel</option>
+              <option value="ANNUEL">Annuel</option>
+            </select>
+          </label>
+        </div>
+
+        <label class="champ">Commentaire
+          <textarea id="commentaire" rows="2" autocapitalize="words" class="majuscules"></textarea>
+        </label>
+
+        <label class="interrupteur" id="champPointe"><input type="checkbox" id="pointe"> <span id="libPointe">Pointée</span></label>
+        <label class="interrupteur" id="champPointeVers" hidden><input type="checkbox" id="pointeVers"> <span id="libPointeVers"></span></label>
+        <label class="interrupteur" id="champSuivantes" hidden><input type="checkbox" id="suivantes"> Appliquer aussi aux échéances suivantes non pointées</label>
+
+        <p id="erreurForm" class="erreur"></p>
+
+        <div class="actions">
+          <button type="submit" class="principal" id="btnEnregistrer">Enregistrer</button>
+          <button type="button" class="secondaire" id="btnAnnuler">Annuler</button>
+        </div>
+        <div class="actions">
+          <button type="button" class="lien" id="btnFavori">★ Enregistrer comme favori</button>
+          <button type="button" class="lien danger" id="btnSupprimer" hidden>Supprimer</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- BUDGET -->
+    <section id="vue-budget" class="vue" hidden>
+      <div class="segment seg-budget" id="segBudget">
+        <button type="button" data-sv="mois" class="actif">Ce mois</button>
+        <button type="button" data-sv="prevision">Prévision</button>
+      </div>
+      <div id="budPrevision" hidden>
+        <div class="segment seg-vente" id="segVente">
+          <button type="button" data-vente="2027-12">Vente fin 2027</button>
+          <button type="button" data-vente="2028-12">Vente fin 2028</button>
+          <button type="button" data-vente="">Sans vente</button>
+        </div>
+        <div class="carte stat-carte">
+          <h3 class="stat-titre">Ce dont tu peux disposer, mois par mois</h3>
+          <div id="prevGraphe"></div>
+        </div>
+        <div id="prevScenarios" class="prev-scenarios"></div>
+        <p id="prevReserve" class="bud-hors"></p>
+        <details class="carte prev-hypotheses"><summary>Hypothèses (modifiables)</summary><div id="prevHypotheses"></div></details>
+      </div>
+      <div id="budMois">
+      <div class="nav-mois nav-budget">
+        <button type="button" id="budPrec" aria-label="Mois précédent">‹</button>
+        <strong id="budLibelle"></strong>
+        <button type="button" id="budSuiv" aria-label="Mois suivant">›</button>
+      </div>
+      <div id="budHero" class="carte bud-hero"></div>
+      <div id="budTuiles" class="bud-tuiles"></div>
+      <p id="budHors" class="bud-hors"></p>
+      </div>
+    </section>
+
+    <!-- STATISTIQUES -->
+    <section id="vue-stats" class="vue" hidden>
+      <div class="barre-stats">
+        <div class="segment seg-periode" id="segPeriode">
+          <button type="button" data-p="mois">Mois</button>
+          <button type="button" data-p="annee">Année</button>
+        </div>
+        <button type="button" id="btnCaf" class="btn-caf" aria-pressed="false">CAF</button>
+        <div class="nav-mois">
+          <button type="button" id="statPrec" aria-label="Période précédente">‹</button>
+          <strong id="statLibelle"></strong>
+          <button type="button" id="statSuiv" aria-label="Période suivante">›</button>
+        </div>
+        <div class="caf-periode" id="cafPeriode" hidden>
+          <span>De</span><select id="cafDebut" aria-label="Premier mois"></select>
+          <span>à</span><select id="cafFinSel" aria-label="Dernier mois"></select>
+        </div>
+        <select id="statCompte" aria-label="Compte"></select>
+      </div>
+      <div id="statResume" class="stat-resume"></div>
+      <div class="carte stat-carte">
+        <h3 class="stat-titre">Recettes et dépenses</h3>
+        <div id="statBarres"></div>
+      </div>
+      <div class="carte stat-carte">
+        <h3 class="stat-titre">Dépenses par catégorie</h3>
+        <div id="statCategories"></div>
+      </div>
+      <div class="carte stat-carte" id="carteLieux" hidden>
+        <h3 class="stat-titre" id="titreLieux">Vacances par lieu</h3>
+        <div id="statLieux"></div>
+      </div>
+      <div id="vueCaf" hidden></div>
+      <input type="file" id="cafFichier" accept=".csv,text/csv" hidden>
+    </section>
+
+    <!-- RÉGLAGES -->
+    <section id="vue-reglages" class="vue" hidden>
+      <details class="carte" id="secConnexion"><summary>Connexion</summary>
+        <label class="champ">Adresse du script (URL de l'application web)
+          <input id="cfgUrl" type="url" placeholder="https://script.google.com/macros/s/…/exec">
+        </label>
+        <label class="champ">Token
+          <input id="cfgToken" type="password" autocomplete="off">
+        </label>
+        <div class="actions"><button type="button" class="principal" id="btnConnexion">Enregistrer et synchroniser</button></div>
+        <p id="infoSync" class="discret"></p>
+      </details>
+
+      <details class="carte" id="secAnnee"><summary>Année suivante</summary>
+        <p class="discret">Les échéances récurrentes de l'année suivante sont créées automatiquement en décembre. Tu peux aussi le faire maintenant.</p>
+        <button type="button" class="secondaire" id="btnAnneeSuivante"></button>
+      </details>
+
+      <details class="carte" id="secBudget"><summary>Budget</summary>
+        <p class="discret">Objectif annuel par catégorie (÷ 12 pour le mois). Chaque mois, l'objectif d'une catégorie descend à ta dépense réelle moyenne des 3 mois précédents si elle est plus basse, et ne remonte jamais : tes progrès deviennent ton nouvel objectif. Coche « Annuelle » pour les catégories aux dépenses irrégulières (Vacances, Voiture…) : leur budget de l'année est réparti sur les mois restants, et ce que tu ne dépenses pas un mois reste disponible pour les suivants.</p>
+        <div id="listeBudget"></div>
+        <label class="champ">Début du budget<input type="month" id="budDebut"></label>
+      </details>
+      <details class="carte" id="secComptes"><summary>Comptes</summary>
+        <div id="listeComptesReglages"></div>
+        <button type="button" class="secondaire" id="btnAjoutCompte" style="width:100%;margin-top:8px">+ Ajouter un compte</button>
+      </details>
+      <details class="carte" id="secCategories"><summary>Catégories</summary>
+        <div id="listeCategoriesReglages"></div>
+        <button type="button" class="secondaire" id="btnAjoutCategorie" style="width:100%;margin-top:8px">+ Ajouter une catégorie</button>
+      </details>
+      <details class="carte"><summary>Favoris</summary><div id="listeFavoris"></div></details>
+      <details class="carte"><summary>Opérations récurrentes</summary><div id="listeSeries"></div></details>
+
+      <details class="carte" id="secMaintenance"><summary>Maintenance</summary>
+        <button type="button" class="secondaire" id="btnRecharger">Recharger toutes les données</button>
+        <p class="discret" id="version"></p>
+      </details>
+    </section>
+  </main>
+
+  <nav class="onglets">
+    <button type="button" data-vue="saisie" class="saisir"><span>+</span>Saisir</button>
+    <button type="button" data-vue="journal"><span>☰</span>Journal</button>
+    <button type="button" data-vue="budget"><span class="ico-stats"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 7.5A2.5 2.5 0 0 1 6.5 5H18v3M4 7.5V17a2 2 0 0 0 2 2h13a1 1 0 0 0 1-1v-9a1 1 0 0 0-1-1H6.5A2.5 2.5 0 0 1 4 7.5zM16 13.5h.01" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>Budget</button>
+    <button type="button" data-vue="accueil" class="actif"><span>◉</span>Soldes</button>
+    <button type="button" data-vue="stats"><span class="ico-stats"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M5 20V11M12 20V5M19 20v-6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></span>Stats</button>
+    <button type="button" data-vue="reglages"><span>⚙</span>Réglages</button>
+  </nav>
+
+  <div id="choixCompte" class="modal" hidden>
+    <div class="feuille">
+      <h2 id="titreChoix">Afficher quel compte ?</h2>
+      <div id="listeChoixComptes"></div>
+      <button type="button" class="secondaire" id="fermerChoix">Annuler</button>
+    </div>
+  </div>
+
+  <div id="dialogue" class="modal dialogue" hidden role="dialog" aria-modal="true" aria-labelledby="dlgTitre">
+    <form class="feuille" id="dlgForm" novalidate>
+      <div class="dlg-icone" id="dlgIcone" aria-hidden="true"></div>
+      <h2 id="dlgTitre"></h2>
+      <p id="dlgMessage"></p>
+      <div id="dlgChamps"></div>
+      <div class="dlg-actions">
+        <button type="button" class="secondaire" id="dlgAnnuler">Annuler</button>
+        <button type="submit" class="principal" id="dlgOk">OK</button>
+      </div>
+    </form>
+  </div>
+
+  <div id="ficheCompte" class="modal" hidden>
+    <div class="feuille">
+      <h2 id="titreFicheCompte">Compte</h2>
+      <label class="champ">Nom
+        <input id="fcNom" class="majuscules" autocapitalize="words" autocomplete="off">
+      </label>
+      <div class="grille2">
+        <label class="champ">Solde de départ
+          <input id="fcSolde" inputmode="decimal" placeholder="0,00">
+        </label>
+        <label class="champ">Au soir du
+          <input id="fcDate" type="date">
+        </label>
+      </div>
+      <p class="discret">Solde du compte à la fin de cette journée. Les opérations datées après s'y ajoutent.</p>
+      <label class="champ">Couleur des lignes dans le journal
+        <span class="avec-bouton">
+          <input id="fcCouleur" type="color" value="#ffffff">
+          <button type="button" id="fcSansCouleur" class="secondaire">Aucune</button>
+        </span>
+      </label>
+      <label class="champ">Ta part des dépenses de ce compte
+        <span class="avec-suffixe"><input id="fcPart" type="text" inputmode="numeric" value="100"><em>%</em></span>
+      </label>
+      <p class="discret">Compte partagé : seule ta part compte dans les statistiques et le budget (ex. 50 % pour un compte joint). Le journal et les soldes restent en montants réels.</p>
+      <label class="interrupteur"><input type="checkbox" id="fcPro"> Compte professionnel</label>
+      <p class="discret">Sépare ton argent perso (apports et retraits vers tes autres comptes) de l'activité (ventes et dépenses) sur l'écran Soldes.</p>
+      <label class="interrupteur"><input type="checkbox" id="fcActif"> Compte actif</label>
+      <p id="fcErreur" class="erreur"></p>
+      <div class="actions">
+        <button type="button" class="principal" id="fcEnregistrer">Enregistrer</button>
+        <button type="button" class="secondaire" id="fcAnnuler">Annuler</button>
+      </div>
+      <div class="actions"><button type="button" class="lien danger" id="fcSupprimer">Supprimer ce compte</button></div>
+    </div>
+  </div>
+
+  <div id="bulle" class="bulle" hidden></div>
+
+  <div id="toast" class="toast" hidden></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
