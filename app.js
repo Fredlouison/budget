@@ -4,7 +4,7 @@
  */
 'use strict';
 
-const VERSION_APP = '1.62.0';
+const VERSION_APP = '1.63.0';
 const VERSION_SCRIPT_ATTENDUE = '2.5.0';
 const LS = { config: 'budget.config', data: 'budget.data', outbox: 'budget.outbox', local: 'budget.local' };
 const CLES = {
@@ -858,7 +858,7 @@ function definirType(type) {
   $('#champVers').hidden = !vir;
   $('#champPaiement').hidden = vir;
   $('#blocClassement').hidden = vir;
-  $('#champVentiler').hidden = vir || !!edition;
+  $('#champVentiler').hidden = vir || !!(edition && edition.groupe);   // une opération seule peut être ventilée ; une ligne de ticket, non
   if (vir) { $('#ventiler').checked = false; basculerVentilation(); }
   $('#champDesignation').hidden = false;
 }
@@ -1750,7 +1750,7 @@ function brancher() {
   $('#modeVacances').onchange = rendreRaccourcis;
   $('#btnFavoris').onclick = () => { favorisOuverts = !favorisOuverts; rendreRaccourcis(); };
   $('#lieuVacances').oninput = e => { e.target.value = e.target.value.toUpperCase(); };
-  $('#ventiler').onchange = basculerVentilation;
+  $('#ventiler').onchange = () => { if (edition && $('#ventiler').checked) ventilerOperation(); else basculerVentilation(); };
   $('#ajoutLigne').onclick = () => $('.v-designation', ajouterLigneVentilation()).focus();   // curseur dans la désignation de la nouvelle ligne
   $('#formulaire').onsubmit = enregistrer;
   $('#btnAnnuler').onclick = () => { const modif = !!edition; edition = null; if (modif) revenirAuJournal(); else { positionJournal = null; afficherVue('accueil'); } };
@@ -2269,6 +2269,37 @@ function rendrePrevision() {
 
 
 /* ===== Modifier un ticket ventilé en entier (lignes, intitulé, date, compte, paiement, enseigne) ===== */
+/**
+ * Ventiler une opération déjà enregistrée (ex. une échéance mensuelle) : elle devient la 1re ligne d'un ticket.
+ * Elle garde son identifiant, son pointage et son lien avec la série (l'échéance du mois reste reconnue) ;
+ * les autres échéances de la série ne changent pas.
+ */
+function ventilerOperation() {
+  const o = edition;
+  let montant = null;
+  try { montant = calculer($('#montant').value); } catch (e) { /* invalide */ }
+  const premiere = { id: o.id, designation: $('#designation').value.trim() || o.designation,
+    montant: montant > 0 ? montant : Math.abs(Number(o.montant) || 0),
+    categorie: $('#categorie').value || o.categorie, sous_categorie: $('#sous_categorie').value || o.sous_categorie };
+  ticketEdition = { groupe: 'G-' + nouvelId(), ids: [o.id] };
+  edition = null;
+  $('#zoneRaccourcis').hidden = true;
+  $('#champFrequence').hidden = true;
+  $('#champPointe').hidden = true;
+  $('#champSuivantes').hidden = true;
+  $('#btnSupprimer').hidden = true;
+  $('#btnFavori').hidden = true;
+  $('#lignesVentilation').innerHTML = '';
+  ajouterLigneVentilation(premiere);
+  const nouvelle = ajouterLigneVentilation();
+  $('#intitule').value = o.groupe_libelle || premiere.designation;
+  basculerVentilation();
+  $('#ventiler').disabled = true;   // un ticket reste ventilé
+  majTotalVentilation();
+  $('#titre').textContent = 'Ventiler l\'opération';
+  $('.v-designation', nouvelle).focus();
+}
+
 function ouvrirTicket(groupe) {
   const enfants = data.Operations.filter(o => o.groupe === groupe).sort((a, b) => String(a.id).localeCompare(String(b.id)));
   if (!enfants.length) return;
