@@ -1075,3 +1075,19 @@ button.caf-source-tete { cursor: pointer; }
   #champCheque { grid-column: 1 / -1; }
   .grille2:has(#champCheque:not([hidden])) { row-gap: 0; }
 }
+
+/* ===== Réglages : chéquiers (1.65.0) ===== */
+.chequier { position: relative; padding: 10px 0 12px 14px; border-bottom: 1px solid var(--bord); }
+.chequier::before { content: ""; position: absolute; left: 0; top: 10px; bottom: 12px; width: 3px; border-radius: 3px; background: var(--c); box-shadow: 0 0 8px var(--c); }
+.chequier .chq-tete { display: flex; align-items: center; gap: 8px; }
+.chequier .chq-titre { flex: 1 1 auto; min-width: 0; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chequier .chq-titre .sous { display: block; font-size: 12px; font-weight: 400; color: var(--discret); font-variant-numeric: tabular-nums; white-space: normal; }
+.chequier .chq-titre .sous span { white-space: nowrap; }
+.chequier .actions-item { display: flex; gap: 6px; flex: 0 0 auto; }
+.chequier .suppr-item { width: 34px; padding: 5px 0 !important; }
+.chequier .suppr-item:hover { color: var(--rouge); border-color: var(--rouge) !important; }
+.chequier .chq-reste { margin-top: 6px; font-size: 13px; color: var(--discret); }
+.chequier .chq-reste b { color: var(--vert); font-size: 15px; font-variant-numeric: tabular-nums; }
+.chequier .chq-manquant { margin-top: 4px; font-size: 13px; font-weight: 700; color: var(--rouge); font-variant-numeric: tabular-nums; }
+.chequier.termine .chq-tete, .chequier.termine .chq-reste { opacity: .55; }
+.chequier .actions-item button { border: 1px solid var(--bord); background: var(--carte2); color: var(--texte); border-radius: 8px; padding: 5px 9px; font-size: 13px; }

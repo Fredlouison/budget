@@ -4,7 +4,7 @@
  */
 'use strict';
 
-const VERSION_APP = '1.64.0';
+const VERSION_APP = '1.65.0';
 const VERSION_SCRIPT_ATTENDUE = '2.6.0';
 const LS = { config: 'budget.config', data: 'budget.data', outbox: 'budget.outbox', local: 'budget.local' };
 const CLES = {
@@ -1405,7 +1405,7 @@ function dialogue(o) {
     $('#dlgMessage').textContent = o.message || ''; $('#dlgMessage').hidden = !o.message;
     $('#dlgChamps').innerHTML = champs.map((c, i) => '<label class="champ">' + esc(c.label) + (c.options
       ? '<select data-dlg="' + i + '"><option value="">— choisir —</option>' + c.options.map(v => '<option' + (v === c.valeur ? ' selected' : '') + '>' + esc(v) + '</option>').join('') + '</select>'
-      : '<input class="majuscules" autocapitalize="words" autocomplete="off" data-dlg="' + i + '" placeholder="' + esc(c.placeholder || '') + '" value="' + esc(c.valeur || '') + '">') + '</label>').join('');
+      : '<input class="majuscules" autocapitalize="words" autocomplete="off"' + (c.numerique ? ' inputmode="numeric"' : '') + ' data-dlg="' + i + '" placeholder="' + esc(c.placeholder || '') + '" value="' + esc(c.valeur || '') + '">') + '</label>').join('');
     $('#dlgOk').textContent = o.ok || 'OK';
     fen.hidden = false;
     const premier = $('#dlgChamps [data-dlg]');
@@ -1520,6 +1520,7 @@ function rendreReglages(erreur) {
   $$('#listeComptesReglages .poignee').forEach(activerGlisser);
 
   rendreCategoriesReglages();
+  rendreChequiers();
 
   $('#listeFavoris').innerHTML = data.Favoris.slice().sort((a, b) => String(a.nom).localeCompare(String(b.nom), 'fr')).map(f =>
     '<div class="item"><span>' + esc(f.nom) + '<span class="sous">' + esc([f.categorie, f.sous_categorie, f.compte].filter(Boolean).join(' › ')) + '</span></span>' +
@@ -1710,6 +1711,7 @@ function brancher() {
   });
   $('#fermerChoix').onclick = () => { $('#choixCompte').hidden = true; };
   $('#btnAjoutCategorie').onclick = ajouterCategorieReglages;
+  $('#btnAjoutChequier').onclick = () => editerChequier(null);
   $('#btnAjoutCompte').onclick = () => ouvrirFicheCompte(null);
   $('#fcEnregistrer').onclick = enregistrerFicheCompte;
   $('#fcAnnuler').onclick = () => { $('#ficheCompte').hidden = true; };
@@ -2911,4 +2913,78 @@ function finirBourse(date, message, ids) {
   ['#bQte', '#bMontant', '#bRevient', '#bAutre'].forEach(k => { $(k).value = ''; });
   $('#bTitre').value = '';
   terminerSaisie(date, message, ids);
+}
+
+
+/* ================= Réglages : chéquiers (1.65.0) =================
+   Liste gardée dans Parametres > « chequiers » (JSON) : [{ id, compte, detenteur, premier, dernier }].
+   Utilisé = une opération du même compte porte ce numéro.
+   Manquant = numéro plus petit que le dernier chèque utilisé, sans opération.
+   Restants = numéros après le dernier chèque utilisé. */
+
+function chequiers() {
+  try { const l = JSON.parse(param('chequiers') || '[]'); return Array.isArray(l) ? l : []; } catch (e) { return []; }
+}
+function enregistrerChequiers(liste) {
+  modifier([{ table: 'Parametres', op: 'upsert', data: { cle: 'chequiers', valeur: JSON.stringify(liste) } }]);
+}
+const numCheque = t => { const s = String(t || '').replace(/\D/g, ''); return s ? Number(s) : NaN; };
+const formatNum = (n, modele) => String(n).padStart(String(modele || '').replace(/\D/g, '').length, '0');
+
+/** État d'un chéquier calculé depuis les opérations. */
+function etatChequier(c) {
+  const a = numCheque(c.premier), b = numCheque(c.dernier), total = b - a + 1;
+  const utilises = new Set();
+  data.Operations.forEach(o => {
+    if (o.compte !== c.compte || !o.cheque) return;
+    const n = numCheque(o.cheque);
+    if (n >= a && n <= b) utilises.add(n);
+  });
+  const dernierUtilise = utilises.size ? Math.max(...utilises) : a - 1;
+  const manquants = [];
+  for (let n = a; n < dernierUtilise; n++) if (!utilises.has(n)) manquants.push(formatNum(n, c.premier));
+  return { total, utilises: utilises.size, restants: b - dernierUtilise, manquants, termine: dernierUtilise >= b };
+}
+
+function rendreChequiers() {
+  const el = $('#listeChequiers'); if (!el) return;
+  const liste = chequiers().map(c => Object.assign({ e: etatChequier(c) }, c))
+    .sort((x, y) => x.e.termine - y.e.termine || triFr(x.compte || '', y.compte || '') || numCheque(x.premier) - numCheque(y.premier));
+  el.innerHTML = liste.map(c => {
+    const e = c.e;
+    return '<div class="chequier' + (e.termine ? ' termine' : '') + '" style="--c:' + esc(couleurCompte(c.compte) || 'var(--bord)') + '">' +
+      '<div class="chq-tete"><span class="chq-titre">' + esc(c.detenteur || '—') + '<span class="sous"><span>' + esc(c.compte) + '</span> · <span>n° ' + esc(c.premier) + ' → ' + esc(c.dernier) + '</span></span></span>' +
+      '<span class="actions-item"><button type="button" data-chq-mod="' + esc(c.id) + '">Modifier</button><button type="button" class="suppr-item" data-chq-sup="' + esc(c.id) + '" aria-label="Supprimer">✕</button></span></div>' +
+      '<div class="chq-reste">' + (e.termine ? 'Terminé' : 'Il reste <b>' + e.restants + '</b> chèque' + (e.restants > 1 ? 's' : '') + ' sur ' + e.total) + '</div>' +
+      (e.manquants.length ? '<div class="chq-manquant">⚠ Manquant' + (e.manquants.length > 1 ? 's' : '') + ' : n° ' + e.manquants.map(esc).join(', ') + '</div>' : '') +
+      '</div>';
+  }).join('') || '<p class="discret">Aucun chéquier.</p>';
+  $$('#listeChequiers [data-chq-mod]').forEach(b => b.onclick = () => editerChequier(b.dataset.chqMod));
+  $$('#listeChequiers [data-chq-sup]').forEach(b => b.onclick = () => supprimerChequier(b.dataset.chqSup));
+}
+
+async function editerChequier(id) {
+  const liste = chequiers(), c = liste.find(x => x.id === id) || {};
+  const r = await dialogue({ titre: id ? 'Modifier le chéquier' : 'Nouveau chéquier', champs: [
+    { label: 'Compte', options: listeComptes(), valeur: c.compte || '' },
+    { label: 'Détenteur', valeur: c.detenteur || '', placeholder: 'Ex : Prénom' },
+    { label: 'Premier n°', valeur: c.premier || '', placeholder: 'Ex : 8123401', numerique: true },
+    { label: 'Dernier n°', valeur: c.dernier || '', placeholder: 'Ex : 8123425', numerique: true }
+  ], ok: id ? 'Enregistrer' : 'Ajouter' });
+  if (!r) return;
+  const [compte, detenteur, premier, dernier] = [r[0], r[1], r[2].replace(/\s/g, ''), r[3].replace(/\s/g, '')];
+  const a = numCheque(premier), b = numCheque(dernier);
+  if (!/^\d+$/.test(premier) || !/^\d+$/.test(dernier)) { toast('Les numéros ne doivent contenir que des chiffres.', true); return editerChequier(id); }
+  if (b < a) { toast('Le dernier numéro doit être plus grand que le premier.', true); return editerChequier(id); }
+  if (b - a > 999) { toast('Plus de 1 000 chèques : vérifie les numéros.', true); return editerChequier(id); }
+  const fiche = { id: id || 'C-' + nouvelId(), compte, detenteur, premier, dernier };
+  enregistrerChequiers(id ? liste.map(x => x.id === id ? fiche : x) : liste.concat(fiche));
+  toast(id ? 'Chéquier modifié' : 'Chéquier ajouté');
+}
+
+async function supprimerChequier(id) {
+  const c = chequiers().find(x => x.id === id); if (!c) return;
+  if (!await dialogue({ titre: 'Supprimer le chéquier', message: 'Chéquier n° ' + c.premier + ' → ' + c.dernier + ' (' + c.compte + '). Les opérations et leurs numéros ne changent pas.', ok: 'Supprimer', danger: true })) return;
+  enregistrerChequiers(chequiers().filter(x => x.id !== id));
+  toast('Chéquier supprimé');
 }
