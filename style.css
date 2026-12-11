@@ -1064,3 +1064,14 @@ button.caf-source-tete { cursor: pointer; }
 .pro-detail { margin-top: 8px; }
 .pro-detail summary { cursor: pointer; font-size: 12px; color: var(--discret); }
 @media (max-width: 420px) { .pro-blocs { grid-template-columns: 1fr; } }
+
+/* ===== N° de chèque dans le journal (1.64.0) ===== */
+.num-cheque { color: var(--texte); font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: .02em; white-space: nowrap; }
+/* Champ n° de chèque : sur PC, sur la même ligne (Compte | Paiement réduit | N°) ; sur mobile, ligne entière sous Compte / Paiement */
+@media (min-width: 700px) {
+  .grille2:has(#champCheque:not([hidden])) { grid-template-columns: 2fr 1fr 1fr; }
+}
+@media (max-width: 699px) {
+  #champCheque { grid-column: 1 / -1; }
+  .grille2:has(#champCheque:not([hidden])) { row-gap: 0; }
+}

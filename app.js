@@ -4,8 +4,8 @@
  */
 'use strict';
 
-const VERSION_APP = '1.63.0';
-const VERSION_SCRIPT_ATTENDUE = '2.5.0';
+const VERSION_APP = '1.64.0';
+const VERSION_SCRIPT_ATTENDUE = '2.6.0';
 const LS = { config: 'budget.config', data: 'budget.data', outbox: 'budget.outbox', local: 'budget.local' };
 const CLES = {
   Operations: ['id'], Series: ['id'], Comptes: ['nom'], Arretes: ['compte', 'annee', 'mois'],
@@ -628,7 +628,7 @@ function rendreJournal() {
   let ops = data.Operations.filter(o =>
     (q ? true : o.date.slice(0, 7) === prefixe) &&
     (!compte || o.compte === compte || o.compte_vers === compte) &&
-    (!q || [o.designation, o.enseigne, o.categorie, o.sous_categorie, o.commentaire, o.compte, String(o.montant)].join(' ').toLowerCase().includes(q)));
+    (!q || [o.designation, o.enseigne, o.categorie, o.sous_categorie, o.commentaire, o.compte, String(o.montant), o.cheque || ''].join(' ').toLowerCase().includes(q)));
   // Filtre de pointage (◐ toutes / ○ à pointer / ● pointées)
   const fp = local.filtrePointage || 'toutes';
   const btnF = $('#filtrePointage');
@@ -696,7 +696,7 @@ function rendreJournal() {
     }
     const sous = o.type === 'VIREMENT'
       ? 'Virement · ' + esc(o.compte) + ' → ' + esc(o.compte_vers)
-      : esc([o.categorie, o.sous_categorie].filter(Boolean).join(' › ')) + (extra ? '' : ' · ' + esc(o.compte) + (o.paiement ? ' · ' + esc(o.paiement) : ''));
+      : (o.cheque && !extra ? numeroCheque(o) + ' · ' : '') + esc([o.categorie, o.sous_categorie].filter(Boolean).join(' › ')) + (extra ? '' : ' · ' + esc(o.compte) + (o.paiement && !o.cheque ? ' · ' + esc(o.paiement) : ''));
     const vir = o.type === 'VIREMENT';
     // Virement : fond neutre, liseré du départ à gauche et de l'arrivée à droite, une case de chaque côté.
     const fond = vir ? '' : fondCompte(o.compte);
@@ -737,7 +737,7 @@ function rendreJournal() {
       ((fondG || liseret(cG)) ? ' style="' + esc((fondG ? 'background:' + fondG + ';' : '') + liseret(cG)) + '"' : '') + '>' +
       '<input type="checkbox" class="coche" ' + (toutPointe ? 'checked' : '') + styleCase(cG) + ' aria-label="Pointée">' +
       '<div class="lib"><div class="t"><span class="picto" title="Opération ventilée">' + (ouvert ? '▾' : '▸') + ' ' + el.enfants.length + '</span>' + esc(titre) + (el.enfants.every(x => x.serie_id) ? ' ↻' : '') + (o.commentaire ? ' <span class="bulle-com" data-com="' + esc(o.commentaire) + '">💬</span>' : '') + '</div>' +
-      '<div class="s">' + (venteT ? 'Vente de titres · ' + esc(espV) : 'Ventilée · ' + esc(o.compte) + (o.paiement ? ' · ' + esc(o.paiement) : '')) + '</div></div>' +
+      '<div class="s">' + (venteT ? 'Vente de titres · ' + esc(espV) : (o.cheque ? numeroCheque(o) + ' · ' : '') + 'Ventilée · ' + esc(o.compte) + (o.paiement && !o.cheque ? ' · ' + esc(o.paiement) : '')) + '</div></div>' +
       '<button type="button" class="drapeau' + (verifG ? ' actif' : '') + '" data-verif-groupe="' + esc(el.groupe) + '" title="' + (verifG ? 'À vérifier (toucher pour retirer)' : 'Marquer à vérifier') + '" aria-label="À vérifier">' + ICONE_DRAPEAU + '</button>' +
       '<div class="m ' + (total < 0 ? 'neg' : 'pos') + '">' + euros(total) + '</div></div>';
     if (ouvert) html += '<div class="sous-ops">' + el.enfants.map(x => ligneOp(x, true)).join('') +
@@ -861,9 +861,26 @@ function definirType(type) {
   $('#champVentiler').hidden = vir || !!(edition && edition.groupe);   // une opération seule peut être ventilée ; une ligne de ticket, non
   if (vir) { $('#ventiler').checked = false; basculerVentilation(); }
   $('#champDesignation').hidden = false;
+  majChampCheque();
 }
 
+/* ===== N° de chèque (1.64.0) : champ affiché quand le paiement est un chèque, numéro visible dans le journal ===== */
+const estCheque = p => /^ch[eè]que/i.test(String(p || '').trim());
+function champChequeVisible() { return !$('#champCheque').hidden && !$('#cheque').disabled; }
+function majChampCheque() {
+  const vir = typeCourant === 'VIREMENT' || typeCourant === 'RETRAIT' || typeCourant === 'BOURSE';
+  const voir = !vir && estCheque($('#paiement').value);
+  $('#champCheque').hidden = !voir;
+  // Tant que le script Google n'est pas en 2.6, le numéro ne serait pas gardé : champ bloqué.
+  const scriptOk = !data.version || String(data.version) >= '2.6.0';
+  $('#cheque').disabled = !scriptOk;
+  $('#cheque').placeholder = scriptOk ? 'Ex : 1234567' : 'Mets d\'abord le script Google à jour (2.6)';
+}
+/** Placé en tête de la ligne de détail pour rester visible sur mobile (la fin de ligne est coupée). */
+function numeroCheque(o) { return o.cheque ? '<b class="num-cheque">' + esc(o.paiement || 'Chèque') + ' n° ' + esc(o.cheque) + '</b>' : ''; }
+
 function majEtoiles() {
+  majChampCheque();
   ['compte', 'paiement'].forEach(k => {
     const def = param(k + '_defaut'), sel = $('#' + k), btn = $('.etoile[data-defaut="' + k + '"]');
     const actif = !!sel.value && sel.value === def;
@@ -967,6 +984,7 @@ function ouvrirFormulaire(opts) {
     $('#date').value = edition.date;
     $('#designation').value = edition.designation;
     $('#commentaire').value = edition.commentaire || '';
+    $('#cheque').value = edition.cheque || '';
     $('#pointe').checked = !!edition.pointe;
     const virEd = edition.type === 'VIREMENT';
     $('#champPointeVers').hidden = !virEd;
@@ -1155,7 +1173,7 @@ function echeancesApres(serie, date, fiche) {
   const muts = [];
   annees.forEach(a => occurrencesSerie(serie, a).filter(d => d > date).forEach(d => {
     muts.push({ table: 'Operations', op: 'upsert', data: Object.assign({}, fiche, {
-      id: nouvelId(), date: d, pointe: false, serie_id: serie.id, source: 'appli', commentaire: '' }, groupeSerie(serie, d)) });
+      id: nouvelId(), date: d, pointe: false, serie_id: serie.id, source: 'appli', commentaire: '', cheque: '' }, groupeSerie(serie, d)) });
   }));
   return muts;
 }
@@ -1190,7 +1208,8 @@ function enregistrer(ev) {
     type, date, compte, enseigne: type === 'VIREMENT' ? '' : $('#enseigne').value,
     paiement: type === 'VIREMENT' ? 'Virement' : $('#paiement').value,
     compte_vers: type === 'VIREMENT' ? $('#vers').value : '',
-    commentaire: $('#commentaire').value.trim()
+    commentaire: $('#commentaire').value.trim(),
+    cheque: champChequeVisible() ? $('#cheque').value.trim() : ''
   };
   let ok = marquer($('#date'), !!date, 'date') & marquer($('#compte'), !!compte, 'compte');
   if (type === 'VIREMENT') ok &= marquer($('#vers'), !!commun.compte_vers && commun.compte_vers !== compte, commun.compte_vers ? 'compte « Vers » différent' : 'compte « Vers »');
@@ -1300,7 +1319,7 @@ function enregistrer(ev) {
       data.Operations.filter(o => o.serie_id === edition.serie_id && o.date > edition.date && !o.pointe).forEach(o => {
         const [y, m] = o.date.split('-').map(Number);
         muts.push({ table: 'Operations', op: 'upsert', data: Object.assign({}, fiche, {
-          id: o.id, date: ymd(y, m, Math.min(jour, joursDansMois(y, m))), commentaire: o.commentaire },
+          id: o.id, date: ymd(y, m, Math.min(jour, joursDansMois(y, m))), commentaire: o.commentaire, cheque: o.cheque || '' },
           o.groupe && !o.groupe.startsWith('T-') ? {} : groupeSerie(Object.assign({}, data.Series.find(x => x.id === edition.serie_id), { compte }), ymd(y, m, Math.min(jour, joursDansMois(y, m))))) });
       });
       muts.push({ table: 'Series', op: 'upsert', data: Object.assign({ id: edition.serie_id, jour },
@@ -1312,13 +1331,14 @@ function enregistrer(ev) {
     if (date !== edition.date) communs.date = date;
     if (fiche.compte !== edition.compte) communs.compte = fiche.compte;
     if ((fiche.paiement || '') !== (edition.paiement || '')) communs.paiement = fiche.paiement;
+    if ((fiche.cheque || '') !== (edition.cheque || '')) communs.cheque = fiche.cheque;
     const autresLignes = edition.groupe && Object.keys(communs).length
       ? data.Operations.filter(o => o.groupe === edition.groupe && o.id !== edition.id) : [];
     const nouveauGroupe = muts[0].data.groupe || edition.groupe;
     autresLignes.forEach(o => muts.push({ table: 'Operations', op: 'upsert', data: Object.assign({ id: o.id }, communs,
       edition.groupe.startsWith('T-') ? { groupe: nouveauGroupe } : {}) }));
     modifier(muts);
-    const quoi = { date: 'Date', compte: 'Compte', paiement: 'Paiement' };
+    const quoi = { date: 'Date', compte: 'Compte', paiement: 'Paiement', cheque: 'N° de chèque' };
     const libCommuns = Object.keys(communs).map(k => quoi[k]).join(', ').replace(/, ([^,]*)$/, ' et $1');
     return terminerSaisie(date, autresLignes.length ? libCommuns + ' changé' + (Object.keys(communs).length > 1 ? 's' : '') + ' sur les ' + (autresLignes.length + 1) + ' lignes du ticket' : 'Opération modifiée', [edition.id]);
   }
@@ -2318,6 +2338,7 @@ function ouvrirTicket(groupe) {
   remplirSelect($('#paiement'), trierFr(data.Paiements.map(p => p.paiement)), '— choisir —', o.paiement);
   remplirSelect($('#enseigne'), trierFr(data.Enseignes.map(e => e.enseigne)), '—', o.enseigne);
   $('#commentaire').value = o.commentaire || '';
+  $('#cheque').value = o.cheque || '';
   $('#lignesVentilation').innerHTML = '';
   enfants.forEach(x => ajouterLigneVentilation(x));
   $('#ventiler').checked = true; basculerVentilation();

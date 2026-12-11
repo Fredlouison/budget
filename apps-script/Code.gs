@@ -9,7 +9,7 @@
  * Enseignes, Paiements, Favoris, Parametres.
  */
 
-const VERSION_API = '2.5.0';
+const VERSION_API = '2.6.0';
 const CLE_TOKEN = 'BUDGET_TOKEN';
 
 const TABLES = {
@@ -17,7 +17,7 @@ const TABLES = {
     cle: ['id'],
     colonnes: ['id', 'date', 'type', 'designation', 'enseigne', 'categorie', 'sous_categorie',
       'compte', 'compte_vers', 'paiement', 'montant', 'pointe', 'commentaire', 'serie_id', 'source',
-      'groupe', 'groupe_libelle', 'pointe_vers', 'a_verifier'],
+      'groupe', 'groupe_libelle', 'pointe_vers', 'a_verifier', 'cheque'],
     dates: ['date'], booleens: ['pointe', 'a_verifier'], nombres: ['montant']
   },
   Series: {
