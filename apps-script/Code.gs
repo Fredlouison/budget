@@ -1,3 +1,4 @@
+// Code.gs 18 décembre 2026 07h25 (script 2.7.0)
 /**
  * BUDGET — Apps Script v2
  * À coller dans le classeur « Budget – Base » (Extensions > Apps Script).
