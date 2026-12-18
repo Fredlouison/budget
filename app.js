@@ -4,7 +4,7 @@
  */
 'use strict';
 
-const VERSION_APP = '1.66.1';
+const VERSION_APP = '1.66.2';
 const VERSION_SCRIPT_ATTENDUE = '2.7.0';
 const LS = { config: 'budget.config', data: 'budget.data', outbox: 'budget.outbox', local: 'budget.local' };
 const CLES = {
@@ -3174,7 +3174,9 @@ function rendreVoiture() {
 
   // 3. Carnet : une ligne par type d'intervention, avec les km parcourus depuis
   const parType = {};
-  c.interv.forEach(x => { (parType[x.type] = parType[x.type] || []).push(x); });
+  // Regroupe sans tenir compte des majuscules ni des accents (« Pneus Avant » = « Pneus avant ») ; le libellé est celui de la 1re ligne.
+  const libType = {};
+  c.interv.forEach(x => { const k = normVoit(x.type); libType[k] = libType[k] || x.type; (parType[libType[k]] = parType[libType[k]] || []).push(x); });
   const kmDe = x => x.km > 0 ? { km: x.km, estime: false } : kmAu(c.releves, x.date);
   const carnet = Object.entries(parType).map(([type, liste]) => ({ type, liste, der: liste[liste.length - 1] }))
     .sort((a, b) => triFr(a.type, b.type)).map(t => {
