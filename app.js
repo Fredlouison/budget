@@ -4,8 +4,8 @@
  */
 'use strict';
 
-const VERSION_APP = '1.65.0';
-const VERSION_SCRIPT_ATTENDUE = '2.6.0';
+const VERSION_APP = '1.66.0';
+const VERSION_SCRIPT_ATTENDUE = '2.7.0';
 const LS = { config: 'budget.config', data: 'budget.data', outbox: 'budget.outbox', local: 'budget.local' };
 const CLES = {
   Operations: ['id'], Series: ['id'], Comptes: ['nom'], Arretes: ['compte', 'annee', 'mois'],
@@ -820,6 +820,7 @@ function listeComptes() { return data.Comptes.filter(c => c.actif !== false).sor
 
 function chargerSousCategories(valeur) {
   remplirSelect($('#sous_categorie'), listeSousCategories($('#categorie').value), $('#categorie').value ? '— choisir —' : '— catégorie d\'abord —', valeur);
+  majChampKm();
 }
 
 /** Désignation automatique d'un retrait. */
@@ -875,6 +876,7 @@ function majChampCheque() {
   const scriptOk = !data.version || String(data.version) >= '2.6.0';
   $('#cheque').disabled = !scriptOk;
   $('#cheque').placeholder = scriptOk ? 'Ex : 1234567' : 'Mets d\'abord le script Google à jour (2.6)';
+  majChampKm();
 }
 /** Placé en tête de la ligne de détail pour rester visible sur mobile (la fin de ligne est coupée). */
 function numeroCheque(o) { return o.cheque ? '<b class="num-cheque">' + esc(o.paiement || 'Chèque') + ' n° ' + esc(o.cheque) + '</b>' : ''; }
@@ -985,6 +987,7 @@ function ouvrirFormulaire(opts) {
     $('#designation').value = edition.designation;
     $('#commentaire').value = edition.commentaire || '';
     $('#cheque').value = edition.cheque || '';
+    $('#km').value = edition.km ? formatKm(edition.km) : '';
     $('#pointe').checked = !!edition.pointe;
     const virEd = edition.type === 'VIREMENT';
     $('#champPointeVers').hidden = !virEd;
@@ -1091,6 +1094,7 @@ function basculerVentilation() {
     $('.v-designation', premiere).focus();
   }
   majTotalVentilation();
+  majChampKm();
 }
 
 function ajouterLigneVentilation(o) {
@@ -1173,7 +1177,7 @@ function echeancesApres(serie, date, fiche) {
   const muts = [];
   annees.forEach(a => occurrencesSerie(serie, a).filter(d => d > date).forEach(d => {
     muts.push({ table: 'Operations', op: 'upsert', data: Object.assign({}, fiche, {
-      id: nouvelId(), date: d, pointe: false, serie_id: serie.id, source: 'appli', commentaire: '', cheque: '' }, groupeSerie(serie, d)) });
+      id: nouvelId(), date: d, pointe: false, serie_id: serie.id, source: 'appli', commentaire: '', cheque: '', km: '' }, groupeSerie(serie, d)) });
   }));
   return muts;
 }
@@ -1270,7 +1274,7 @@ function enregistrer(ev) {
   if (!ok) { signalerManquants(); return; }
   let designation = typeCourant === 'RETRAIT' ? designationRetrait() : $('#designation').value.trim();
   if (!designation) designation = type === 'VIREMENT' ? 'Virement ' + compte + ' → ' + commun.compte_vers : (commun.enseigne || sous);
-  const fiche = Object.assign({}, commun, { designation, categorie, sous_categorie: sous, montant: signe(montant) });
+  const fiche = Object.assign({}, commun, { designation, categorie, sous_categorie: sous, montant: signe(montant), km: champKmVisible() ? lireKm() : '' });
 
   // --- Modification avec changement de fréquence (s'applique à partir de cette date) ---
   if (edition) {
@@ -1319,7 +1323,7 @@ function enregistrer(ev) {
       data.Operations.filter(o => o.serie_id === edition.serie_id && o.date > edition.date && !o.pointe).forEach(o => {
         const [y, m] = o.date.split('-').map(Number);
         muts.push({ table: 'Operations', op: 'upsert', data: Object.assign({}, fiche, {
-          id: o.id, date: ymd(y, m, Math.min(jour, joursDansMois(y, m))), commentaire: o.commentaire, cheque: o.cheque || '' },
+          id: o.id, date: ymd(y, m, Math.min(jour, joursDansMois(y, m))), commentaire: o.commentaire, cheque: o.cheque || '', km: o.km || '' },
           o.groupe && !o.groupe.startsWith('T-') ? {} : groupeSerie(Object.assign({}, data.Series.find(x => x.id === edition.serie_id), { compte }), ymd(y, m, Math.min(jour, joursDansMois(y, m))))) });
       });
       muts.push({ table: 'Series', op: 'upsert', data: Object.assign({ id: edition.serie_id, jour },
@@ -1742,6 +1746,7 @@ function brancher() {
 
   $$('#segType button').forEach(b => b.onclick = () => definirType(b.dataset.type));
   $('#categorie').onchange = () => chargerSousCategories('');
+  $('#sous_categorie').addEventListener('change', majChampKm);
   $('#compte').onchange = () => {
     if (/^esp[eè]ces$/i.test($('#compte').value.normalize('NFD').replace(/[̀-ͯ]/g, ''))) {
       const esp = data.Paiements.map(p => p.paiement).find(p => /^esp/i.test(p.normalize('NFD').replace(/[̀-ͯ]/g, '')));
@@ -1833,13 +1838,15 @@ function rendreStats() {
   const [y, m] = st.statMois;
   const annee = st.statPeriode === 'annee';
   $$('#segPeriode button').forEach(b => b.classList.toggle('actif', b.dataset.p === st.statPeriode));
-  const caf = st.statPeriode === 'caf';
+  const caf = st.statPeriode === 'caf', voit = st.statPeriode === 'voiture', aPart = caf || voit;
   $('#btnCaf').classList.toggle('actif', caf); $('#btnCaf').setAttribute('aria-pressed', caf);
-  // La vue CAF remplace les cartes habituelles (même onglet, aucun appel au serveur).
-  $$('#vue-stats > .stat-resume, #vue-stats > .stat-carte').forEach(el => { if (el.id !== 'carteLieux') el.hidden = caf; });
-  $('#statCompte').hidden = caf; $('#vueCaf').hidden = !caf;
-  $('#vue-stats .barre-stats .nav-mois').hidden = caf; $('#cafPeriode').hidden = !caf;
+  $('#btnVoiture').classList.toggle('actif', voit); $('#btnVoiture').setAttribute('aria-pressed', voit);
+  // Les vues CAF et Voiture remplacent les cartes habituelles (même onglet, aucun appel au serveur).
+  $$('#vue-stats > .stat-resume, #vue-stats > .stat-carte').forEach(el => { if (el.id !== 'carteLieux') el.hidden = aPart; });
+  $('#statCompte').hidden = aPart; $('#vueCaf').hidden = !caf; $('#vueVoiture').hidden = !voit;
+  $('#vue-stats .barre-stats .nav-mois').hidden = aPart; $('#cafPeriode').hidden = !caf;
   if (caf) { $('#carteLieux').hidden = true; rendreCaf(); return; }
+  if (voit) { $('#carteLieux').hidden = true; rendreVoiture(); return; }
   $('#statLibelle').textContent = annee ? String(y) : MOIS[m - 1] + ' ' + y;
   const sel = $('#statCompte'), choix = sel.value;
   sel.innerHTML = '<option value="">Tous les comptes</option>' + data.Comptes.slice().sort((a, b) => (a.ordre || 0) - (b.ordre || 0))
@@ -1973,12 +1980,15 @@ function rendreCategoriesStats(ops) {
     const st = statEtat(); st.statPeriodeAvant = 'mois'; st.statPeriode = 'caf'; cafOuvert = 'place';
     ecrire(LS.local, local); rendre();
   };
-  $('#btnCaf').onclick = () => {
+  // Boutons CAF et Voiture : chacun ouvre sa vue, un second appui revient à la vue précédente (mois ou année).
+  const basculerVueStats = mode => {
     const st = statEtat();
-    if (st.statPeriode === 'caf') st.statPeriode = st.statPeriodeAvant || 'mois';
-    else { st.statPeriodeAvant = st.statPeriode; st.statPeriode = 'caf'; }
-    ecrire(LS.local, local); rendreStats();
+    if (st.statPeriode === mode) st.statPeriode = st.statPeriodeAvant || 'mois';
+    else { if (st.statPeriode === 'mois' || st.statPeriode === 'annee') st.statPeriodeAvant = st.statPeriode; st.statPeriode = mode; }
+    ecrire(LS.local, local); rendreStats(); window.scrollTo(0, 0);
   };
+  $('#btnCaf').onclick = () => basculerVueStats('caf');
+  $('#btnVoiture').onclick = () => basculerVueStats('voiture');
   const decaler = sens => {
     const st = statEtat();
     let [y, m] = st.statMois;
@@ -2987,4 +2997,282 @@ async function supprimerChequier(id) {
   if (!await dialogue({ titre: 'Supprimer le chéquier', message: 'Chéquier n° ' + c.premier + ' → ' + c.dernier + ' (' + c.compte + '). Les opérations et leurs numéros ne changent pas.', ok: 'Supprimer', danger: true })) return;
   enregistrerChequiers(chequiers().filter(x => x.id !== id));
   toast('Chéquier supprimé');
+}
+
+
+/* ===================== VOITURE (1.66.0) =====================
+ * Stats > Voiture : coût de revient au km, budget selon les km prévus, carnet d'entretien, trajets.
+ * Rien de personnel ici : prix d'achat, estimations, historique et trajets sont dans le classeur
+ * (Parametres, clé « voiture », en JSON). Tout est calculé dans le navigateur, sans appel au serveur.
+ */
+const normVoit = t => sansAccents(t).toLowerCase().trim();
+const VOIT_COURANTES = ['Carburant', 'Assurance', 'Papiers', 'Péage', 'Parking', 'Amendes'];
+const VOIT_FIXES = ['assurance', 'papiers'];                 // ne dépendent pas des km parcourus
+const VOIT_PARTOUT = ['carburant', 'peage'];                 // comptés aussi hors catégorie Voiture (vacances…)
+var voitureOuvert = 'cout', voitureType = '', voitureEstimOuverte = false;
+
+function voitureCfg() {
+  let c = {};
+  try { c = JSON.parse(param('voiture') || '{}') || {}; } catch (e) { c = {}; }
+  return Object.assign({ achat: { date: '', prix: 0 }, estimations: [], conso: 0, prixLitre: 0, kmPrevus: 0,
+    historique: [], courantes: VOIT_COURANTES.slice(), trajets: [] }, c);
+}
+function sauverVoiture(cfg) { modifier([{ table: 'Parametres', op: 'upsert', data: { cle: 'voiture', valeur: JSON.stringify(cfg) } }]); }
+function lireNombre(t) { return Number(String(t || '').replace(/[\s\u00a0\u202f€]/g, '').replace(',', '.')) || 0; }
+function lireKm() { return Math.round(Number(String($('#km').value || '').replace(/\D/g, ''))) || ''; }
+function formatKm(v) { return Math.round(Number(v) || 0).toLocaleString('fr-FR'); }
+const parKm = v => (Number(v) || 0).toFixed(3).replace('.', ',') + ' €/km';
+
+/** Une opération qui concerne la voiture : catégorie Voiture, ou carburant / péage d'une autre catégorie. */
+function estOpVoiture(o) {
+  if (o.type && o.type !== 'DEPENSE' && o.type !== 'RECETTE') return false;
+  return normVoit(o.categorie) === 'voiture' || VOIT_PARTOUT.includes(normVoit(o.sous_categorie));
+}
+function estCourante(sous, cfg) { return (cfg.courantes || []).some(x => normVoit(x) === normVoit(sous)); }
+
+/* ----- Champ « Kilométrage » de la saisie ----- */
+function champKmVisible() { const c = $('#champKm'); return !!c && !c.hidden && !$('#km').disabled; }
+function majChampKm() {
+  const c = $('#champKm'); if (!c) return;
+  const vir = typeCourant === 'VIREMENT' || typeCourant === 'RETRAIT' || typeCourant === 'BOURSE';
+  c.hidden = vir || $('#ventiler').checked || !estOpVoiture({ categorie: $('#categorie').value, sous_categorie: $('#sous_categorie').value });
+  // Tant que le script Google n'est pas en 2.7, le kilométrage ne serait pas gardé : champ bloqué.
+  const scriptOk = !data.version || String(data.version) >= '2.7.0';
+  $('#km').disabled = !scriptOk;
+  $('#km').placeholder = scriptOk ? 'Ex : 135 000' : 'Mets d\'abord le script Google à jour (2.7)';
+}
+
+/** Relevés du compteur (achat, historique, saisies ; pas les estimations de valeur, souvent arrondies), du plus ancien au plus récent, toujours croissants. */
+function relevesKm(cfg) {
+  const p = [];
+  if (cfg.achat && cfg.achat.date) p.push({ date: cfg.achat.date, km: Number(cfg.achat.km) || 0 });
+  (cfg.historique || []).forEach(h => { if (h.km > 0) p.push({ date: h.date, km: Number(h.km) }); });
+  data.Operations.forEach(o => { if (Number(o.km) > 0 && estOpVoiture(o)) p.push({ date: o.date, km: Number(o.km) }); });
+  p.sort((a, b) => a.date.localeCompare(b.date) || a.km - b.km);
+  const r = [];
+  p.forEach(x => { const d = r[r.length - 1]; if (!d || x.km >= d.km) { if (d && d.date === x.date) d.km = x.km; else r.push(x); } });
+  return r;
+}
+const joursEntre = (a, b) => (Date.parse(b) - Date.parse(a)) / 86400000;
+/** Kilométrage à une date : relevé exact, ou estimé entre deux relevés, ou prolongé au rythme de la dernière année connue. */
+function kmAu(releves, date) {
+  if (!releves.length) return { km: 0, estime: true };
+  const i = releves.findIndex(x => x.date >= date);
+  if (i !== -1 && releves[i].date === date) return { km: releves[i].km, estime: false };
+  if (i === 0) return { km: releves[0].km, estime: true };
+  if (i > 0) {
+    const a = releves[i - 1], b = releves[i];
+    return { km: a.km + (b.km - a.km) * joursEntre(a.date, date) / Math.max(1, joursEntre(a.date, b.date)), estime: true };
+  }
+  return { km: releves[releves.length - 1].km + rythmeKmJour(releves) * joursEntre(releves[releves.length - 1].date, date), estime: true };
+}
+/** Km par jour sur la dernière année de relevés (ou depuis le premier relevé s'il y a moins d'un an). */
+function rythmeKmJour(releves) {
+  if (releves.length < 2) return 0;
+  const der = releves[releves.length - 1];
+  const ref = releves.slice().reverse().find(x => joursEntre(x.date, der.date) >= 365) || releves[0];
+  return (der.km - ref.km) / Math.max(1, joursEntre(ref.date, der.date));
+}
+
+/** Interventions (tout sauf les dépenses courantes) : historique du classeur + opérations, sans doublon. */
+function interventionsVoiture(cfg) {
+  const hist = (cfg.historique || []).map(h => ({ id: h.id, h: true, date: h.date, type: h.type, libelle: h.libelle || '', km: Number(h.km) || 0, montant: Number(h.montant) || 0 }));
+  const ops = data.Operations.filter(o => o.date <= aujourdhui() && normVoit(o.categorie) === 'voiture' && (o.type === 'DEPENSE' || o.type === 'RECETTE') && !estCourante(o.sous_categorie, cfg))
+    .filter(o => !hist.some(h => Math.abs(joursEntre(h.date, o.date)) <= 7 && Math.abs(Math.abs(Number(o.montant)) - h.montant) < 1))
+    .map(o => ({ id: o.id, date: o.date, type: String(o.sous_categorie || 'Autre').replace(/^./, l => l.toUpperCase()), libelle: o.designation || '',
+      km: Number(o.km) || 0, montant: -(Number(o.montant) || 0) * partCompte(o.compte) }));
+  return hist.concat(ops).sort((a, b) => a.date.localeCompare(b.date));
+}
+
+/** Tout le calcul de l'écran Voiture. */
+function calculVoiture(cfg) {
+  const auj = aujourdhui(), il1an = decalerJours(auj, -365);
+  const releves = relevesKm(cfg);
+  const kmAuj = kmAu(releves, auj), km12 = Math.max(0, kmAuj.km - kmAu(releves, il1an).km);
+  const kmAchat = Number((cfg.achat || {}).km) || 0, kmVie = Math.max(0, kmAuj.km - kmAchat);
+  // Dépenses courantes des 12 derniers mois, à la part de chaque compte (compte commun à 50 %…)
+  const g = { carburant: 0, autresVar: 0, fixes: 0, varVoiture: 0, varAutres: 0 }, detail = {};
+  data.Operations.forEach(o => {
+    if (o.date <= il1an || o.date > auj || !estOpVoiture(o)) return;
+    const s = normVoit(o.sous_categorie), voit = normVoit(o.categorie) === 'voiture';
+    if (voit && !estCourante(o.sous_categorie, cfg)) return;          // interventions : comptées sur toute la vie
+    const v = -(Number(o.montant) || 0) * partCompte(o.compte);
+    if (VOIT_FIXES.includes(s)) g.fixes += v;
+    else { if (s === 'carburant') g.carburant += v; else g.autresVar += v; if (voit) g.varVoiture += v; else g.varAutres += v; }
+    const cle = (o.sous_categorie || '').replace(/^./, l => l.toUpperCase()) + (voit ? '' : ' · ' + o.categorie);
+    detail[cle] = (detail[cle] || 0) + v;
+  });
+  // Assez de relevés réels sur l'année pour calculer le carburant au km ? Sinon estimation consommation × prix.
+  const recents = releves.filter(x => x.date > il1an);
+  const assez = recents.length >= 2 && joursEntre(recents[0].date, recents[recents.length - 1].date) >= 90 && km12 > 0;
+  const estimCarb = (Number(cfg.conso) || 0) * (Number(cfg.prixLitre) || 0) / 100;
+  const carbKm = assez || !estimCarb ? (km12 ? g.carburant / km12 : 0) : estimCarb;
+  const interv = interventionsVoiture(cfg), totalInterv = interv.reduce((t, x) => t + x.montant, 0);
+  const est = (cfg.estimations || []).slice().sort((a, b) => a.date.localeCompare(b.date)).slice(-1)[0];
+  const prix = Number((cfg.achat || {}).prix) || 0;
+  const deprKm = est && est.km > kmAchat ? Math.max(0, prix - Number(est.valeur)) / (est.km - kmAchat) : 0;
+  const k = {
+    carburant: carbKm, carbEstime: !(assez || !estimCarb),
+    autres: km12 ? g.autresVar / km12 : 0,
+    entretien: kmVie ? totalInterv / kmVie : 0,
+    fixes: km12 ? g.fixes / km12 : 0,
+    depreciation: deprKm
+  };
+  k.total = k.carburant + k.autres + k.entretien + k.fixes + k.depreciation;
+  const kmAn = rythmeKmJour(releves) * 365.25;
+  const kmPrevus = Number(cfg.kmPrevus) || Math.round(kmAn / 500) * 500;
+  const varAn = (k.carburant + k.autres) * kmPrevus, ratioAutres = g.varVoiture + g.varAutres > 0 ? g.varAutres / (g.varVoiture + g.varAutres) : 0;
+  const b = { fixes: g.fixes, variables: varAn, entretien: k.entretien * kmPrevus, depreciation: k.depreciation * kmPrevus };
+  b.enveloppe = b.fixes + b.entretien + varAn * (1 - ratioAutres);
+  b.autresCat = varAn * ratioAutres;
+  b.total = b.enveloppe + b.autresCat + b.depreciation;
+  return { releves, kmAuj, km12, kmVie, kmAn, kmPrevus, g, detail, k, b, interv, totalInterv, est, prix, assez };
+}
+
+function rendreVoiture() {
+  const cfg = voitureCfg(), c = calculVoiture(cfg);
+  const bandeau = (cle, titre, montant, detail) => {
+    const ouvert = voitureOuvert === cle;
+    return '<div class="carte caf-bandeau voit-bandeau' + (ouvert ? ' ouvert' : '') + '">' +
+      '<button type="button" class="caf-tete" data-voit="' + cle + '" aria-expanded="' + ouvert + '">' +
+        '<span class="titre">' + titre + '</span><b>' + montant + '</b><span class="fleche">' + (ouvert ? '▾' : '▸') + '</span></button>' +
+      (ouvert ? '<div class="caf-detail">' + detail + '</div>' : '') + '</div>';
+  };
+  const ligne = (lib, val, sous, cls) => '<p class="voit-ligne' + (cls ? ' ' + cls : '') + '"><span>' + lib + (sous ? '<small>' + sous + '</small>' : '') + '</span><b>' + val + '</b></p>';
+  const vide = !c.releves.length && !c.interv.length && !Object.keys(c.detail).length;
+
+  // 1. Coût de revient au km
+  const k = c.k;
+  const cout =
+    '<div class="voit-chiffres">' +
+      '<div><span>Compteur aujourd’hui</span><b>' + (c.kmAuj.estime ? '≈ ' : '') + formatKm(c.kmAuj.km) + ' km</b></div>' +
+      '<div><span>Sur 12 mois</span><b>' + formatKm(c.km12) + ' km</b></div>' +
+      '<div><span>Moyenne par an</span><b>' + formatKm(c.kmAn) + ' km</b></div>' +
+    '</div>' +
+    ligne('Carburant', parKm(k.carburant), k.carbEstime ? 'Estimé : ' + String(cfg.conso).replace('.', ',') + ' L/100 × ' + euros(cfg.prixLitre) + ' (pas encore assez de relevés du compteur)' : 'Réel : ' + euros(c.g.carburant) + ' sur 12 mois') +
+    ligne('Entretien, pneus, freins, réparations', parKm(k.entretien), euros(c.totalInterv) + ' depuis l’achat · ' + formatKm(c.kmVie) + ' km') +
+    ligne('Péages, parking, amendes', parKm(k.autres), euros(c.g.autresVar) + ' sur 12 mois') +
+    ligne('Assurance et papiers', parKm(k.fixes), euros(c.g.fixes) + ' sur 12 mois') +
+    ligne('Dépréciation', parKm(k.depreciation), c.est ? euros(c.prix) + ' → ' + euros(c.est.valeur) + ' à ' + formatKm(c.est.km) + ' km' : '⚠ Saisis le prix d’achat et une estimation dans Réglages') +
+    ligne('Coût de revient', parKm(k.total), '', 'fort') +
+    (c.kmAuj.estime && c.releves.length ? '<p class="caf-aide">≈ : kilométrage estimé à partir du dernier relevé (' + dateFrCourte(c.releves[c.releves.length - 1].date) + '). Saisis le compteur avec une dépense Voiture pour l’affiner.</p>' : '');
+
+  // 2. Budget prévu
+  const b = c.b;
+  const budget =
+    '<label class="caf-especes voit-saisie"><span>Km prévus sur l’année</span>' +
+      '<input id="voitKmPrevus" type="text" inputmode="numeric" value="' + formatKm(c.kmPrevus) + '"><b>km</b></label>' +
+    (Number(cfg.kmPrevus) ? '' : '<p class="caf-aide">Proposé : ta moyenne réelle par an. Change-le si tu prévois de rouler plus ou moins.</p>') +
+    '<div class="voit-chiffres deux">' +
+      '<div><span>Par an</span><b>' + euros(b.total) + '</b></div>' +
+      '<div><span>Par mois</span><b class="vert">' + euros(b.total / 12) + '</b></div>' +
+    '</div>' +
+    ligne('Dans l’enveloppe Voiture', euros(b.enveloppe / 12) + '<i>/mois</i>', 'Assurance, papiers, entretien, et carburant / péages payés en Voiture') +
+    ligne('Dans tes autres catégories', euros(b.autresCat / 12) + '<i>/mois</i>', 'Carburant et péages rangés ailleurs, d’après tes 12 derniers mois') +
+    ligne('Dépréciation à mettre de côté', euros(b.depreciation / 12) + '<i>/mois</i>', 'Pas une dépense : de quoi remplacer la voiture') +
+    '<p class="caf-aide">Assurance et papiers comptent pour leur montant réel sur 12 mois, quels que soient les km. Le reste suit les km prévus. Tes enveloppes de budget ne changent pas.</p>';
+
+  // 3. Carnet : une ligne par type d'intervention, avec les km parcourus depuis
+  const parType = {};
+  c.interv.forEach(x => { (parType[x.type] = parType[x.type] || []).push(x); });
+  const kmDe = x => x.km > 0 ? { km: x.km, estime: false } : kmAu(c.releves, x.date);
+  const carnet = Object.entries(parType).map(([type, liste]) => ({ type, liste, der: liste[liste.length - 1] }))
+    .sort((a, b) => b.der.date.localeCompare(a.der.date)).map(t => {
+      const ouvert = voitureType === t.type, kd = kmDe(t.der), depuis = Math.max(0, c.kmAuj.km - kd.km);
+      return '<div class="caf-source voit-type' + (ouvert ? ' ouvert' : '') + '">' +
+        '<button type="button" class="caf-source-tete" data-type="' + esc(t.type) + '">' +
+          '<span class="t"><b>' + esc(t.type) + '</b><small>' + dateFrCourte(t.der.date) + ' · ' + (c.releves.length ? (kd.estime ? '≈ ' : '') + formatKm(kd.km) + ' km · ' : '') + euros(t.der.montant) + '</small></span>' +
+          (c.releves.length ? '<span class="voit-depuis"><b>' + (kd.estime || c.kmAuj.estime ? '≈ ' : '') + formatKm(depuis) + '</b><small>km depuis</small></span>' : '') +
+          '<span class="fleche">' + (ouvert ? '▾' : '▸') + '</span></button>' +
+        (ouvert ? '<div class="caf-source-corps">' + t.liste.slice().reverse().map(x => {
+          const kx = kmDe(x);
+          return '<p class="caf-op voit-op"><span>' + dateFrCourte(x.date) + (x.libelle ? ' · ' + esc(x.libelle) : '') + (c.releves.length ? ' · ' + (kx.estime ? '≈ ' : '') + formatKm(kx.km) + ' km' : '') + '</span><b>' + euros(x.montant) + '</b>' +
+            (x.h ? '<button type="button" class="voit-suppr" data-hist="' + esc(x.id) + '" aria-label="Retirer de l’historique">×</button>' : '') + '</p>';
+        }).join('') + '<p class="caf-aide">Total ' + esc(t.type) + ' : ' + euros(t.liste.reduce((s, x) => s + x.montant, 0)) + ' en ' + t.liste.length + ' fois</p></div>' : '') + '</div>';
+    }).join('') || '<p class="caf-sous">Aucune intervention pour l’instant.</p>';
+  const aideCarnet = '<p class="caf-aide">Pour ajouter une intervention : une dépense en catégorie Voiture, avec la bonne sous-catégorie (ex. Pneus avant) et le kilométrage du compteur.</p>';
+
+  // 4. Trajets : coût d'un trajet au vrai coût au km
+  const trajets = (cfg.trajets || []).map((t, i) => {
+    const aller = (Number(t.km) || 0) * k.total + (Number(t.peages) || 0);
+    return '<div class="voit-trajet"><span class="t"><b>' + esc(t.nom) + '</b><small>' + formatKm(t.km) + ' km' + (t.peages ? ' · péages ' + euros(t.peages) : '') + '</small></span>' +
+      '<span class="m"><b>' + euros(aller) + '</b><small>aller</small></span><span class="m"><b>' + euros(aller * 2) + '</b><small>aller-retour</small></span>' +
+      '<button type="button" class="voit-suppr" data-trajet="' + i + '" aria-label="Supprimer le trajet">×</button></div>';
+  }).join('') +
+    '<form class="voit-form" id="voitTrajetForm"><input name="nom" placeholder="Destination" autocapitalize="words" class="majuscules">' +
+    '<input name="km" inputmode="numeric" placeholder="Km aller"><input name="peages" inputmode="decimal" placeholder="Péages aller">' +
+    '<button type="submit" class="principal">Ajouter</button></form>' +
+    '<p class="caf-aide">Coût = km × ' + parKm(k.total) + ' + péages.</p>';
+
+  // 5. Réglages de la voiture
+  const champ = (id, lib, val, unite, mode) => '<label class="caf-especes voit-saisie"><span>' + lib + '</span><input id="' + id + '" type="' + (mode === 'date' ? 'date' : 'text') + '"' +
+    (mode && mode !== 'date' ? ' inputmode="' + mode + '"' : '') + ' value="' + esc(val) + '"><b>' + (unite || '') + '</b></label>';
+  const virg = v => v ? String(v).replace('.', ',') : '';
+  const reglages =
+    champ('voitAchatDate', 'Date d’achat', (cfg.achat || {}).date || '', '', 'date') +
+    champ('voitAchatPrix', 'Prix d’achat', virg((cfg.achat || {}).prix), '€', 'decimal') +
+    champ('voitAchatKm', 'Km à l’achat', (cfg.achat || {}).km ? formatKm(cfg.achat.km) : '', 'km', 'numeric') +
+    '<h4 class="caf-groupe">Estimations de valeur</h4>' +
+    (cfg.estimations || []).slice().sort((a, b) => b.date.localeCompare(a.date)).map(e =>
+      '<p class="caf-op voit-op"><span>' + dateFrCourte(e.date) + ' · ' + formatKm(e.km) + ' km</span><b>' + euros(e.valeur) + '</b><button type="button" class="voit-suppr" data-estim="' + esc(e.date) + '" aria-label="Supprimer l’estimation">×</button></p>').join('') +
+    '<form class="voit-form" id="voitEstimForm"><input name="date" type="date" value="' + aujourdhui() + '"><input name="km" inputmode="numeric" placeholder="Km"><input name="valeur" inputmode="decimal" placeholder="Valeur €"><button type="submit" class="principal">Ajouter</button></form>' +
+    '<h4 class="caf-groupe">Carburant estimé</h4>' +
+    champ('voitConso', 'Consommation', virg(cfg.conso), 'L/100', 'decimal') +
+    champ('voitPrixLitre', 'Prix du litre', virg(cfg.prixLitre), '€', 'decimal') +
+    '<h4 class="caf-groupe">Dépenses courantes (hors carnet)</h4>' +
+    '<label class="voit-courantes"><input id="voitCourantes" value="' + esc((cfg.courantes || []).join(', ')) + '"></label>' +
+    '<p class="caf-aide">Sous-catégories Voiture séparées par des virgules : elles ne vont pas dans le carnet. Toutes les autres y vont.</p>';
+
+  $('#vueVoiture').innerHTML = (vide ? '<p class="caf-aide voit-vide">Commence par le prix d’achat et une estimation de valeur dans Réglages, puis saisis le compteur avec tes dépenses Voiture.</p>' : '') +
+    bandeau('cout', 'Coût de revient au km', parKm(k.total), cout) +
+    bandeau('budget', 'Budget prévu <small class="voit-sous">' + formatKm(c.kmPrevus) + ' km sur l’année</small>', euros(b.total / 12) + '<i>/mois</i>', budget) +
+    bandeau('carnet', 'Carnet d’entretien', Object.keys(parType).length + ' type' + (Object.keys(parType).length > 1 ? 's' : ''), carnet + aideCarnet) +
+    bandeau('trajets', 'Coût d’un trajet', (cfg.trajets || []).length + ' trajet' + ((cfg.trajets || []).length > 1 ? 's' : ''), trajets) +
+    bandeau('reglages', 'Réglages de la voiture', '', reglages);
+  brancherVoiture(cfg);
+}
+
+function brancherVoiture(cfg) {
+  const v = '#vueVoiture ';
+  $$(v + '[data-voit]').forEach(b => b.onclick = () => { voitureOuvert = voitureOuvert === b.dataset.voit ? '' : b.dataset.voit; rendreVoiture(); });
+  $$(v + '[data-type]').forEach(b => b.onclick = () => { voitureType = voitureType === b.dataset.type ? '' : b.dataset.type; rendreVoiture(); });
+  const maj = f => { const c = voitureCfg(); f(c); sauverVoiture(c); rendreVoiture(); };
+  const sur = (id, f) => { const el = $('#' + id); if (el) el.onchange = () => maj(c => f(c, el.value)); };
+  sur('voitKmPrevus', (c, x) => { c.kmPrevus = Math.round(lireNombre(String(x).replace(/\D/g, ''))) || 0; });
+  sur('voitAchatDate', (c, x) => { c.achat = Object.assign({}, c.achat, { date: x }); });
+  sur('voitAchatPrix', (c, x) => { c.achat = Object.assign({}, c.achat, { prix: lireNombre(x) }); });
+  sur('voitAchatKm', (c, x) => { c.achat = Object.assign({}, c.achat, { km: Math.round(lireNombre(String(x).replace(/\D/g, ''))) || 0 }); });
+  sur('voitConso', (c, x) => { c.conso = lireNombre(x); });
+  sur('voitPrixLitre', (c, x) => { c.prixLitre = lireNombre(x); });
+  sur('voitCourantes', (c, x) => { c.courantes = String(x).split(',').map(s => s.trim()).filter(Boolean); });
+  const fe = $('#voitEstimForm');
+  if (fe) fe.onsubmit = e => {
+    e.preventDefault();
+    const km = Math.round(lireNombre(fe.km.value.replace(/\D/g, ''))), valeur = lireNombre(fe.valeur.value);
+    if (!fe.date.value || !km || !valeur) { [fe.date, fe.km, fe.valeur].forEach(x => x.classList.toggle('invalide', !lireNombre(x.value.replace(/-/g, '')))); return; }
+    maj(c => { c.estimations = (c.estimations || []).filter(x => x.date !== fe.date.value).concat({ date: fe.date.value, km, valeur }); });
+    toast('Estimation ajoutée : ' + euros(valeur) + ' à ' + formatKm(km) + ' km');
+  };
+  const ft = $('#voitTrajetForm');
+  if (ft) ft.onsubmit = e => {
+    e.preventDefault();
+    const nom = majusculesMots(ft.nom.value.trim()), km = lireNombre(ft.km.value), peages = lireNombre(ft.peages.value);
+    if (!nom || !km) { ft.nom.classList.toggle('invalide', !nom); ft.km.classList.toggle('invalide', !km); return; }
+    maj(c => { c.trajets = (c.trajets || []).concat({ nom, km, peages }); });
+  };
+  $$(v + '[data-trajet]').forEach(b => b.onclick = async () => {
+    const t = (cfg.trajets || [])[Number(b.dataset.trajet)]; if (!t) return;
+    if (!await dialogue({ titre: 'Supprimer le trajet', message: t.nom + ' · ' + formatKm(t.km) + ' km', ok: 'Supprimer', danger: true })) return;
+    maj(c => { c.trajets.splice(Number(b.dataset.trajet), 1); });
+  });
+  $$(v + '[data-estim]').forEach(b => b.onclick = async () => {
+    if (!await dialogue({ titre: 'Supprimer l’estimation', message: 'Estimation du ' + dateFrCourte(b.dataset.estim) + '.', ok: 'Supprimer', danger: true })) return;
+    maj(c => { c.estimations = c.estimations.filter(x => x.date !== b.dataset.estim); });
+  });
+  $$(v + '[data-hist]').forEach(b => b.onclick = async e => {
+    e.stopPropagation();
+    const h = (cfg.historique || []).find(x => x.id === b.dataset.hist); if (!h) return;
+    if (!await dialogue({ titre: 'Retirer de l’historique', message: h.type + ' du ' + dateFrCourte(h.date) + ' · ' + euros(h.montant) + '. Cette ligne vient de ton ancien fichier Excel.', ok: 'Retirer', danger: true })) return;
+    maj(c => { c.historique = c.historique.filter(x => x.id !== h.id); });
+  });
 }

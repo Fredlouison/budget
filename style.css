@@ -1091,3 +1091,68 @@ button.caf-source-tete { cursor: pointer; }
 .chequier .chq-manquant { margin-top: 4px; font-size: 13px; font-weight: 700; color: var(--rouge); font-variant-numeric: tabular-nums; }
 .chequier.termine .chq-tete, .chequier.termine .chq-reste { opacity: .55; }
 .chequier .actions-item button { border: 1px solid var(--bord); background: var(--carte2); color: var(--texte); border-radius: 8px; padding: 5px 9px; font-size: 13px; }
+
+/* ===== Stats > Voiture (1.66.0) ===== */
+/* Bouton Voiture, à droite de CAF, dans le vert de l'appli */
+.btn-voiture { flex: 0 0 auto; height: 40px; padding: 0 14px; border-radius: 12px; font: inherit; font-size: 13px; font-weight: 800; letter-spacing: .04em;
+  color: var(--vert); background: rgba(0,255,127,.08); border: 1px solid rgba(0,255,127,.55); cursor: pointer; transition: transform .12s ease, background .15s ease; }
+.btn-voiture.actif { color: #000; background: var(--vert); border-color: var(--vert); box-shadow: 0 0 14px rgba(0,255,127,.45); }
+.btn-voiture:active { transform: scale(.98); }
+@media (max-width: 699px) { .btn-voiture { padding: 0 11px; } }
+.voit-bandeau { border-left-color: var(--vert); }
+.voit-bandeau .caf-tete b i, .voit-ligne b i { font-style: normal; font-size: .6em; font-weight: 700; color: var(--discret); margin-left: 2px; text-shadow: none; }
+.voit-sous { display: block; font-size: 11px; font-weight: 600; color: var(--discret); }
+/* Chiffres clés en tuiles, toute la largeur */
+.voit-chiffres { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 10px 0 8px; }
+.voit-chiffres.deux { grid-template-columns: 1fr 1fr; }
+.voit-chiffres div { min-width: 0; padding: 8px 10px; border-radius: 12px; background: var(--carte2); border: 1px solid var(--bord); }
+.voit-chiffres span { display: block; font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: .08em; color: var(--discret); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.voit-chiffres b { display: block; font-size: 16px; font-weight: 800; letter-spacing: -.01em; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.voit-chiffres b.vert { color: var(--vert); text-shadow: 0 0 18px rgba(0,255,127,.3); }
+/* Lignes de détail : libellé + sous-texte à gauche, valeur à droite */
+.voit-ligne { display: flex; align-items: center; gap: 10px; margin: 0; padding: 8px 0; border-bottom: 1px solid var(--bord); }
+.voit-ligne span { flex: 1 1 0; min-width: 0; font-size: 14px; }
+.voit-ligne span small { display: block; font-size: 11px; color: var(--discret); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.voit-ligne b { flex: 0 0 auto; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.voit-ligne.fort { border-bottom: 0; }
+.voit-ligne.fort span { font-weight: 800; }
+.voit-ligne.fort b { font-size: 18px; color: var(--vert); text-shadow: 0 0 18px rgba(0,255,127,.3); }
+.voit-saisie input { flex: 0 0 130px; width: 130px; }
+.voit-saisie input[type=date] { flex-basis: 160px; width: 160px; font-weight: 700; text-align: left; }
+/* Carnet : km parcourus depuis la dernière intervention */
+.voit-type .caf-source-tete .t small { white-space: nowrap; }
+.voit-depuis { flex: 0 0 auto; display: flex; flex-direction: column; align-items: flex-end; }
+.voit-depuis b { font-size: 17px; font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums; color: var(--vert); white-space: nowrap; }
+.voit-depuis small { font-size: 10px; color: var(--discret); text-transform: uppercase; letter-spacing: .06em; }
+.voit-op { align-items: center; }
+.voit-suppr { flex: 0 0 26px; width: 26px; height: 26px; padding: 0; border-radius: 8px; border: 1px solid var(--bord); background: var(--carte2);
+  color: var(--discret); font: inherit; font-size: 15px; line-height: 1; cursor: pointer; }
+.voit-suppr:hover { color: var(--rouge); border-color: var(--rouge); }
+/* Trajets */
+.voit-trajet { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--bord); }
+.voit-trajet .t { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; }
+.voit-trajet .t b { font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.voit-trajet small { font-size: 11px; color: var(--discret); white-space: nowrap; }
+.voit-trajet .m { flex: 0 0 auto; display: flex; flex-direction: column; align-items: flex-end; }
+.voit-trajet .m b { font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.voit-trajet .m + .m b { color: var(--vert); }
+/* Petits formulaires d'ajout sur une ligne, toute la largeur */
+.voit-form { display: flex; gap: 6px; margin: 10px 0 0; }
+.voit-form input { flex: 1 1 0; min-width: 0; height: 38px; padding: 0 10px; border-radius: 10px; border: 1px solid var(--bord); background: #0b0d10;
+  color: var(--texte); font: inherit; font-size: 16px; }
+.voit-form input:focus, .voit-courantes input:focus { outline: 2px solid rgba(0,255,127,.35); border-color: var(--vert); }
+.voit-form input.invalide { border-color: var(--rouge); }
+.voit-form button { flex: 0 0 auto; height: 38px; padding: 0 14px; }
+.voit-courantes { display: block; }
+.voit-courantes input { width: 100%; height: 38px; padding: 0 10px; border-radius: 10px; border: 1px solid var(--bord); background: #0b0d10; color: var(--texte); font: inherit; font-size: 16px; }
+.voit-vide { margin: 0 0 10px; }
+@media (max-width: 420px) {
+  .voit-chiffres { grid-template-columns: 1fr 1fr; }
+  .voit-chiffres:not(.deux) div:first-child { grid-column: 1 / -1; }
+  .voit-form { flex-wrap: wrap; }
+  .voit-form input[name=nom], .voit-form input[name=date] { flex: 1 1 100%; }
+}
+/* Saisie : petite précision à côté du libellé du kilométrage */
+.aide-champ { font-size: 11px; font-weight: 400; color: var(--discret); margin-left: 4px; }
+/* Vue Voiture : pas de trou dans la barre du haut sur PC (Mois / Année s'élargit) */
+.barre-stats:has(#btnVoiture.actif) .seg-periode { flex: 1 1 auto; }

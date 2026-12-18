@@ -159,6 +159,9 @@
               <select id="sous_categorie"></select>
             </label>
           </div>
+          <label class="champ" id="champKm" hidden>Kilométrage <span class="aide-champ">compteur · facultatif</span>
+            <input id="km" inputmode="numeric" autocomplete="off" placeholder="Ex : 135 000">
+          </label>
         </div>
 
         <div id="blocVentilation" hidden>
@@ -244,6 +247,7 @@
           <button type="button" data-p="annee">Année</button>
         </div>
         <button type="button" id="btnCaf" class="btn-caf" aria-pressed="false">CAF</button>
+        <button type="button" id="btnVoiture" class="btn-voiture" aria-pressed="false">Voiture</button>
         <div class="nav-mois">
           <button type="button" id="statPrec" aria-label="Période précédente">‹</button>
           <strong id="statLibelle"></strong>
@@ -269,6 +273,7 @@
         <div id="statLieux"></div>
       </div>
       <div id="vueCaf" hidden></div>
+      <div id="vueVoiture" hidden></div>
       <input type="file" id="cafFichier" accept=".csv,text/csv" hidden>
     </section>
 
