@@ -4,7 +4,7 @@
  */
 'use strict';
 
-const VERSION_APP = '1.66.0';
+const VERSION_APP = '1.66.1';
 const VERSION_SCRIPT_ATTENDUE = '2.7.0';
 const LS = { config: 'budget.config', data: 'budget.data', outbox: 'budget.outbox', local: 'budget.local' };
 const CLES = {
@@ -3177,7 +3177,7 @@ function rendreVoiture() {
   c.interv.forEach(x => { (parType[x.type] = parType[x.type] || []).push(x); });
   const kmDe = x => x.km > 0 ? { km: x.km, estime: false } : kmAu(c.releves, x.date);
   const carnet = Object.entries(parType).map(([type, liste]) => ({ type, liste, der: liste[liste.length - 1] }))
-    .sort((a, b) => b.der.date.localeCompare(a.der.date)).map(t => {
+    .sort((a, b) => triFr(a.type, b.type)).map(t => {
       const ouvert = voitureType === t.type, kd = kmDe(t.der), depuis = Math.max(0, c.kmAuj.km - kd.km);
       return '<div class="caf-source voit-type' + (ouvert ? ' ouvert' : '') + '">' +
         '<button type="button" class="caf-source-tete" data-type="' + esc(t.type) + '">' +
