@@ -1156,3 +1156,15 @@ button.caf-source-tete { cursor: pointer; }
 .aide-champ { font-size: 11px; font-weight: 400; color: var(--discret); margin-left: 4px; }
 /* Vue Voiture : pas de trou dans la barre du haut sur PC (Mois / Année s'élargit) */
 .barre-stats:has(#btnVoiture.actif) .seg-periode { flex: 1 1 auto; }
+
+/* ===== Saisie (1.67.0) ===== */
+/* Le « + Saisir » disparaît pendant une saisie : un appui par erreur effaçait le formulaire en cours */
+body.saisie .onglets button.saisir { display: none; }
+body.saisie .onglets { grid-template-columns: repeat(5, 1fr); }
+/* Barre + − × ÷ sous un champ de montant (le pavé numérique de l'iPhone n'a pas ces touches) */
+.barre-calc { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 6px 0 2px; }
+.barre-calc[hidden] { display: none; }
+.ligne-ventilation .barre-calc { grid-column: 1 / -1; margin: 0; }
+.barre-calc button { height: 40px; border-radius: 10px; border: 1px solid rgba(0,255,127,.45); background: rgba(0,255,127,.08);
+  color: var(--vert); font: inherit; font-size: 22px; font-weight: 800; line-height: 1; cursor: pointer; transition: transform .12s ease, background .15s ease; }
+.barre-calc button:active { transform: scale(.96); background: rgba(0,255,127,.2); }

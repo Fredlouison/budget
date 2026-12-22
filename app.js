@@ -4,7 +4,7 @@
  */
 'use strict';
 
-const VERSION_APP = '1.66.2';
+const VERSION_APP = '1.67.0';
 const VERSION_SCRIPT_ATTENDUE = '2.7.0';
 const LS = { config: 'budget.config', data: 'budget.data', outbox: 'budget.outbox', local: 'budget.local' };
 const CLES = {
@@ -1764,6 +1764,7 @@ function brancher() {
   $('#plus').onclick = () => { const m = $('#montant'); m.value += '+'; m.focus(); };
   $('#moins').onclick = () => { const m = $('#montant'); m.value += '-'; m.focus(); };
   ['#plus', '#moins'].forEach(id => $(id).addEventListener('pointerdown', e => e.preventDefault()));   // le montant garde le focus : pas de reformatage
+  brancherBarreCalcul();
   $('#btnAujourdhui').onclick = () => { $('#date').value = aujourdhui(); majDateTexte(); };
   $('#date').addEventListener('change', majDateTexte);
   $('#dateTexte').addEventListener('blur', validerDateTexte);
@@ -3277,4 +3278,41 @@ function brancherVoiture(cfg) {
     if (!await dialogue({ titre: 'Retirer de l’historique', message: h.type + ' du ' + dateFrCourte(h.date) + ' · ' + euros(h.montant) + '. Cette ligne vient de ton ancien fichier Excel.', ok: 'Retirer', danger: true })) return;
     maj(c => { c.historique = c.historique.filter(x => x.id !== h.id); });
   });
+}
+
+
+/* ===== Barre d'opérations (1.67.0) =====
+ * Sur iPhone, le pavé numérique n'a ni +, ni −, ni ×, ni ÷. Quand un champ de montant sans boutons
+ * à lui prend la main (lignes d'un ticket ventilé, bourse, solde d'un compte), une barre + − × ÷
+ * apparaît juste dessous. Le champ garde le focus : le clavier reste ouvert et rien n'est reformaté.
+ */
+const SEL_CALCUL = '.v-montant, #bMontant, #bRevient, #fcSolde';
+function brancherBarreCalcul() {
+  const barre = document.createElement('div');
+  barre.id = 'barreCalc'; barre.className = 'barre-calc'; barre.hidden = true;
+  barre.innerHTML = [['+', '+'], ['-', '−'], ['*', '×'], ['/', '÷']].map(([op, lib]) =>
+    '<button type="button" data-op="' + op + '" aria-label="Ajouter ' + lib + '">' + lib + '</button>').join('');
+  let cible = null;
+  barre.addEventListener('pointerdown', e => e.preventDefault());   // le champ garde le focus
+  barre.addEventListener('click', e => {
+    const b = e.target.closest('[data-op]'); if (!b || !cible) return;
+    const v = cible.value, deb = cible.selectionStart == null ? v.length : cible.selectionStart, fin = cible.selectionEnd == null ? v.length : cible.selectionEnd;
+    cible.value = v.slice(0, deb) + b.dataset.op + v.slice(fin);
+    try { cible.setSelectionRange(deb + 1, deb + 1); } catch (err) { /* certains champs refusent */ }
+    cible.dispatchEvent(new Event('input', { bubbles: true }));
+    cible.focus();
+  });
+  document.addEventListener('focusin', e => {
+    const el = e.target;
+    if (!el.matches || !el.matches(SEL_CALCUL)) return;
+    cible = el;
+    const ligne = el.closest('.ligne-ventilation');
+    if (ligne) ligne.appendChild(barre);                               // toute la largeur de la ligne du ticket
+    else (el.closest('label, .champ') || el).insertAdjacentElement('afterend', barre);
+    barre.hidden = false;
+  });
+  document.addEventListener('focusout', () => setTimeout(() => {
+    const a = document.activeElement;
+    if (!a || !a.matches || !a.matches(SEL_CALCUL)) { barre.hidden = true; cible = null; }
+  }, 120));
 }
