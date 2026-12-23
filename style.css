@@ -1164,6 +1164,8 @@ body.saisie .onglets { grid-template-columns: repeat(5, 1fr); }
 /* Barre + − × ÷ sous un champ de montant (le pavé numérique de l'iPhone n'a pas ces touches) */
 .barre-calc { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 6px 0 2px; }
 .barre-calc[hidden] { display: none; }
+/* Uniquement sur téléphone (écran tactile) : au clavier d'un PC, ces touches existent déjà */
+@media not all and (hover: none) and (pointer: coarse) { .barre-calc { display: none; } }
 .ligne-ventilation .barre-calc { grid-column: 1 / -1; margin: 0; }
 .barre-calc button { height: 40px; border-radius: 10px; border: 1px solid rgba(0,255,127,.45); background: rgba(0,255,127,.08);
   color: var(--vert); font: inherit; font-size: 22px; font-weight: 800; line-height: 1; cursor: pointer; transition: transform .12s ease, background .15s ease; }
